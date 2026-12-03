@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+*.log
+.DS_Store
+server/storage/private/*
+!server/storage/private/.gitkeep
+server/.devin/
+server/.agents/
+server/.cursor/
+server/.claude/
+server/prisma.config.ts
+*.pdf
+.vscode/
+coverage/

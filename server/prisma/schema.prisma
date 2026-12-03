@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  HOSPITAL
+  AGENT
+  AGENCY
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ReportStatus {
+  PENDING
+  UPLOADED
+  FIT
+  UNFIT
+  FAILED_UP
+  UNDER_REVIEW
+}
+
+model User {
+  id           String        @id @default(uuid())
+  hospitalId   String?       @map("hospital_id")
+  agencyId     String?       @map("agency_id")
+  name         String
+  username     String        @unique
+  email        String        @unique
+  mobile       String?
+  passwordHash String        @map("password_hash")
+  role         Role
+  status       AccountStatus @default(ACTIVE)
+  lastLoginAt  DateTime?     @map("last_login_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  hospital           Hospital?            @relation(fields: [hospitalId], references: [id])
+  agency             Agency?              @relation(fields: [agencyId], references: [id])
+  agentProfile       Agent?
+  registeredWorkers  Worker[]             @relation("RegisteredBy")
+  uploadedReports    MedicalReport[]      @relation("UploadedBy")
+  statusChanges      ReportStatusHistory[] @relation("StatusUpdatedBy")
+  auditLogs          AuditLog[]
+  passwordResets     PasswordResetToken[]
+
+  @@index([hospitalId])
+  @@index([agencyId])
+  @@index([role])
+  @@map("users")
+}
+
+model Hospital {
+  id        String        @id @default(uuid())
+  name      String
+  email     String
+  mobile    String?
+  status    AccountStatus @default(ACTIVE)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  users    User[]
+  agents   Agent[]
+  workers  Worker[]
+  reports  MedicalReport[]
+  agencies HospitalAgency[]
+
+  @@map("hospitals")
+}
+
+model Agency {
+  id        String        @id @default(uuid())
+  name      String
+  email     String?
+  mobile    String?
+  status    AccountStatus @default(ACTIVE)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  users     User[]
+  workers   Worker[]
+  reports   MedicalReport[]
+  hospitals HospitalAgency[]
+
+  @@map("agencies")
+}
+
+model HospitalAgency {
+  id         String   @id @default(uuid())
+  hospitalId String   @map("hospital_id")
+  agencyId   String   @map("agency_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  agency   Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  @@unique([hospitalId, agencyId])
+  @@map("hospital_agencies")
+}
+
+model Agent {
+  id         String        @id @default(uuid())
+  hospitalId String        @map("hospital_id")
+  userId     String        @unique @map("user_id")
+  status     AccountStatus @default(ACTIVE)
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([hospitalId])
+  @@map("agents")
+}
+
+model Worker {
+  id                    String   @id @default(uuid())
+  hospitalId            String   @map("hospital_id")
+  agencyId              String   @map("agency_id")
+  workerName            String   @map("worker_name")
+  passportNumberEncrypted String @map("passport_number_encrypted") @db.Text
+  passportNumberHash    String   @map("passport_number_hash")
+  passportLast4         String   @map("passport_last4") @db.VarChar(4)
+  notes                 String?  @db.Text
+  registrationDate      DateTime @default(now()) @map("registration_date")
+  registeredById        String   @map("registered_by")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  hospital     Hospital        @relation(fields: [hospitalId], references: [id])
+  agency       Agency          @relation(fields: [agencyId], references: [id])
+  registeredBy User            @relation("RegisteredBy", fields: [registeredById], references: [id])
+  reports      MedicalReport[]
+
+  @@unique([hospitalId, passportNumberHash])
+  @@index([agencyId])
+  @@index([passportNumberHash])
+  @@index([registrationDate])
+  @@index([workerName])
+  @@map("workers")
+}
+
+model MedicalReport {
+  id               String       @id @default(uuid())
+  workerId         String       @map("worker_id")
+  hospitalId       String       @map("hospital_id")
+  agencyId         String       @map("agency_id")
+  fileStorageKey   String?      @map("file_storage_key")
+  originalFilename String?      @map("original_filename")
+  fileSize         Int?         @map("file_size")
+  mimeType         String?      @map("mime_type")
+  status           ReportStatus @default(PENDING)
+  details          String?      @db.Text
+  uploadedById     String?      @map("uploaded_by")
+  uploadedAt       DateTime?    @map("uploaded_at")
+  version          Int          @default(1)
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  worker         Worker                 @relation(fields: [workerId], references: [id])
+  hospital       Hospital               @relation(fields: [hospitalId], references: [id])
+  agency         Agency                 @relation(fields: [agencyId], references: [id])
+  uploadedBy     User?                  @relation("UploadedBy", fields: [uploadedById], references: [id])
+  statusHistory  ReportStatusHistory[]
+  accessTokens   PublicReportAccessToken[]
+
+  @@index([hospitalId])
+  @@index([agencyId])
+  @@index([workerId])
+  @@index([status])
+  @@index([uploadedAt])
+  @@map("medical_reports")
+}
+
+model ReportStatusHistory {
+  id             String        @id @default(uuid())
+  reportId       String        @map("report_id")
+  previousStatus ReportStatus? @map("previous_status")
+  newStatus      ReportStatus  @map("new_status")
+  remarks        String?       @db.Text
+  updatedById    String        @map("updated_by")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  report    MedicalReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  updatedBy User          @relation("StatusUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([reportId])
+  @@map("report_status_history")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?  @map("user_id")
+  action     String
+  entityType String?  @map("entity_type")
+  entityId   String?  @map("entity_id")
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent") @db.Text
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tokenHash])
+  @@map("password_reset_tokens")
+}
+
+model PublicReportAccessToken {
+  id        String    @id @default(uuid())
+  reportId  String    @map("report_id")
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  report MedicalReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([tokenHash])
+  @@map("public_report_access_tokens")
+}
+
+model AppSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}

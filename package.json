@@ -1,0 +1,14 @@
+{
+  "name": "medical-report-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-tenant Medical Report Management System",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "db:setup": "npm --prefix server run db:setup",
+    "db:up": "docker compose up -d",
+    "start:server": "npm --prefix server start",
+    "build:client": "npm --prefix client run build"
+  }
+}
